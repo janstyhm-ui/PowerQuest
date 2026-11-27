@@ -156,4 +156,61 @@ describe('treningsmotor', () => {
     expect(stopped.xp).toBe(50)
   })
 
-  it('velger enklere var
+  
+  it('velger enklere varianter, deaktiverte øvelser og vekt etter godkjenning', () => {
+    const g = fresh()
+    expect(weighted(g, 'row')).toBe(false)
+    const approved = {
+      ...g,
+      plan: {
+        ...g.plan,
+        weights: true,
+        gear: [...g.plan.gear, 'Manual 4 kg'],
+        disabled: ['squat'],
+      },
+    }
+    expect(weighted(approved, 'row')).toBe(true)
+    let session = start(approved, 'strength')
+    expect(session.session?.steps).not.toContain('squat')
+    session = patchSession(session, { index: 2, easy: true })
+    expect(current(session.session!)).toBe('row')
+    expect(amount(session, session.session!)).toBeLessThan(8)
+    expect(weighted(session, 'row')).toBe(false)
+    session = advance(enter(session), true)
+    expect(session.session?.side).toBe(1)
+    expect(session.xp).toBe(0)
+    expect(advance(session, true).xp).toBe(50)
+  })
+})
+
+describe('lokal lagring', () => {
+  it('lagrer atomisk og gjenoppretter aktiv økt i pause', async () => {
+    const g = start(fresh(), 'intro')
+    await commit(() => g, g)
+    await Promise.all([
+      commit((x) => ({ ...x, coins: x.coins + 1 }), g),
+      commit((x) => ({ ...x, coins: x.coins + 1 }), g),
+    ])
+    const loaded = await load()
+    expect(loaded.coins).toBe(2)
+    expect(loaded.session?.id).toBe(g.session?.id)
+    expect(loaded.session?.paused).toBe(true)
+  })
+
+  it('eksporterer, importerer og migrerer eldre data med validering', () => {
+    const g = { ...fresh(), pin: '1234', xp: 55 }
+    const settings = {
+      calm: true,
+      effects: false,
+      music: false,
+      speech: false,
+      vibration: false,
+    }
+    expect(restore(backup(g, settings))).toEqual({ game: g, prefs: settings })
+    expect(migrate({ ...g, version: 1 }).version).toBe(2)
+    expect(() =>
+      restore(JSON.stringify({ game: { ...g, pin: 'oops' } })),
+    ).toThrow()
+    expect(() => migrate({ ...g, version: 999 })).toThrow()
+  })
+})
